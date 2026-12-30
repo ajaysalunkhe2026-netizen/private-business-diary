@@ -5,7 +5,7 @@ import {LockKeyhole,LogIn,UserPlus} from "lucide-react";
 export default function Login(){
  const [email,setEmail]=useState(""),[password,setPassword]=useState(""),[mode,setMode]=useState<"in"|"up">("in"),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
  async function submit(e:React.FormEvent){e.preventDefault();if(!supabase){setMessage("Supabase configuration is missing. Please contact the developer.");return;}setBusy(true);setMessage("");
-  const result=mode==="in"?await supabase.auth.signInWithPassword({email,password}):await supabase.auth.signUp({email,password});
+  const result=mode==="in"?await supabase.auth.signInWithPassword({email,password}):await supabase.auth.signUp({email,password,options:{emailRedirectTo:`${window.location.origin}/`}});
   setBusy(false);if(result.error){setMessage(result.error.message);return;}
   if(mode==="up"&&!result.data.session){setMessage("Account created. Check your email to confirm, then sign in.");return;}
   window.location.href="/";
