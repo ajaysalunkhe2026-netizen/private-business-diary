@@ -9,6 +9,8 @@ interface Env {
 
 type CompanyInput = { name?: string; phone?: string; email?: string; address?: string; city?: string; state?: string; category?: string; notes?: string };
 type WorkerInput = { company_id?: string; full_name?: string; phone?: string; email?: string; designation?: string; address?: string; notes?: string };
+type CorrespondenceInput = { company_id?: string | null; worker_id?: string | null; direction?: "inbound" | "outbound" | "internal"; subject?: string; reference_number?: string; letter_date?: string; summary?: string };
+type DiaryInput = { company_id?: string | null; worker_id?: string | null; title?: string; body?: string; happened_at?: string };
 
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
@@ -49,8 +51,8 @@ export default {
     }
     if (origin && origin !== env.ALLOWED_ORIGIN) return json({ error: "Origin not allowed" }, 403);
     const url = new URL(request.url);
-    if (url.pathname === "/health" && request.method === "GET") return json({ ok: true, service: "private-business-diary-api" });
-    if (!await authorize(request, env)) return json({ error: "Authentication required" }, 401);
+    if (url.pathname === "/health" && request.method === "GET") return json({ ok: true, service: "private-business-diary-api" }, 200, origin || undefined, env.ALLOWED_ORIGIN);
+    if (!await authorize(request, env)) return json({ error: "Authentication required" }, 401, origin || undefined, env.ALLOWED_ORIGIN);
 
     try {
       if (url.pathname === "/companies" && request.method === "GET") {
@@ -58,20 +60,20 @@ export default {
         const rows = q
           ? await env.DB.prepare("SELECT id,name,phone,email,address,city,state,category,notes,created_at,updated_at FROM companies WHERE name LIKE ? OR phone LIKE ? ORDER BY name LIMIT 100").bind(`%${q}%`, `%${q}%`).all()
           : await env.DB.prepare("SELECT id,name,phone,email,address,city,state,category,notes,created_at,updated_at FROM companies ORDER BY name LIMIT 100").all();
-        return json({ data: rows.results });
+        return json({ data: rows.results }, 200, origin || undefined, env.ALLOWED_ORIGIN);
       }
       if (url.pathname === "/companies" && request.method === "POST") {
         const body = await request.json() as CompanyInput;
-        if (!validText(body.name, 200)) return json({ error: "Company name is required (max 200 characters)." }, 400);
+        if (!validText(body.name, 200)) return json({ error: "Company name is required (max 200 characters)." }, 400, origin || undefined, env.ALLOWED_ORIGIN);
         const id = crypto.randomUUID();
         try {
           await env.DB.prepare("INSERT INTO companies (id,name,normalized_name,phone,email,address,city,state,category,notes) VALUES (?,?,?,?,?,?,?,?,?,?)")
             .bind(id, body.name.trim(), normalize(body.name), body.phone?.trim() || null, body.email?.trim() || null, body.address?.trim() || null, body.city?.trim() || null, body.state?.trim() || null, body.category?.trim() || null, body.notes?.trim() || null).run();
         } catch (error) {
-          if (String(error).toLowerCase().includes("unique")) return json({ error: "A company with this normalized name already exists." }, 409);
+          if (String(error).toLowerCase().includes("unique")) return json({ error: "A company with this normalized name already exists." }, 409, origin || undefined, env.ALLOWED_ORIGIN);
           throw error;
         }
-        return json({ id }, 201);
+        return json({ id }, 201, origin || undefined, env.ALLOWED_ORIGIN);
       }
       if (url.pathname === "/workers" && request.method === "GET") {
         const q = (url.searchParams.get("q") || "").trim().slice(0, 120);
@@ -82,17 +84,47 @@ export default {
       }
       if (url.pathname === "/workers" && request.method === "POST") {
         const body = await request.json() as WorkerInput;
-        if (!validText(body.full_name, 200) || !validText(body.company_id, 100)) return json({ error: "Worker name and company are required." }, 400);
+        if (!validText(body.full_name, 200) || !validText(body.company_id, 100)) return json({ error: "Worker name and company are required." }, 400, origin || undefined, env.ALLOWED_ORIGIN);
         const company = await env.DB.prepare("SELECT id FROM companies WHERE id=?").bind(body.company_id).first();
-        if (!company) return json({ error: "Selected company was not found." }, 404);
+        if (!company) return json({ error: "Selected company was not found." }, 404, origin || undefined, env.ALLOWED_ORIGIN);
         const id = crypto.randomUUID();
         await env.DB.prepare("INSERT INTO workers (id,company_id,full_name,normalized_name,phone,email,designation,address,notes) VALUES (?,?,?,?,?,?,?,?,?)")
           .bind(id, body.company_id, body.full_name.trim(), normalize(body.full_name), body.phone?.trim() || null, body.email?.trim() || null, body.designation?.trim() || null, body.address?.trim() || null, body.notes?.trim() || null).run();
         return json({ id }, 201);
       }
-      return json({ error: "Not found" }, 404);
+      if (url.pathname === "/correspondence" && request.method === "GET") {
+        const q = (url.searchParams.get("q") || "").trim().slice(0, 120);
+        const rows = q
+          ? await env.DB.prepare("SELECT x.*,c.name AS company_name,w.full_name AS worker_name FROM correspondence x LEFT JOIN companies c ON c.id=x.company_id LEFT JOIN workers w ON w.id=x.worker_id WHERE x.subject LIKE ? OR x.reference_number LIKE ? OR x.summary LIKE ? ORDER BY COALESCE(x.letter_date,x.created_at) DESC LIMIT 100").bind(`%${q}%`, `%${q}%`, `%${q}%`).all()
+          : await env.DB.prepare("SELECT x.*,c.name AS company_name,w.full_name AS worker_name FROM correspondence x LEFT JOIN companies c ON c.id=x.company_id LEFT JOIN workers w ON w.id=x.worker_id ORDER BY COALESCE(x.letter_date,x.created_at) DESC LIMIT 100").all();
+        return json({ data: rows.results }, 200, origin || undefined, env.ALLOWED_ORIGIN);
+      }
+      if (url.pathname === "/correspondence" && request.method === "POST") {
+        const body = await request.json() as CorrespondenceInput;
+        if (!validText(body.subject, 250) || !["inbound","outbound","internal"].includes(body.direction || "")) return json({ error: "Subject and a valid direction are required." }, 400, origin || undefined, env.ALLOWED_ORIGIN);
+        const id = crypto.randomUUID();
+        await env.DB.prepare("INSERT INTO correspondence (id,company_id,worker_id,direction,subject,reference_number,letter_date,summary) VALUES (?,?,?,?,?,?,?,?)")
+          .bind(id, body.company_id || null, body.worker_id || null, body.direction, body.subject.trim(), body.reference_number?.trim() || null, body.letter_date || null, body.summary?.trim() || null).run();
+        return json({ id }, 201, origin || undefined, env.ALLOWED_ORIGIN);
+      }
+      if (url.pathname === "/diary-notes" && request.method === "GET") {
+        const q = (url.searchParams.get("q") || "").trim().slice(0, 120);
+        const rows = q
+          ? await env.DB.prepare("SELECT n.*,c.name AS company_name,w.full_name AS worker_name FROM diary_notes n LEFT JOIN companies c ON c.id=n.company_id LEFT JOIN workers w ON w.id=n.worker_id WHERE n.title LIKE ? OR n.body LIKE ? ORDER BY COALESCE(n.happened_at,n.created_at) DESC LIMIT 100").bind(`%${q}%`, `%${q}%`).all()
+          : await env.DB.prepare("SELECT n.*,c.name AS company_name,w.full_name AS worker_name FROM diary_notes n LEFT JOIN companies c ON c.id=n.company_id LEFT JOIN workers w ON w.id=n.worker_id ORDER BY COALESCE(n.happened_at,n.created_at) DESC LIMIT 100").all();
+        return json({ data: rows.results }, 200, origin || undefined, env.ALLOWED_ORIGIN);
+      }
+      if (url.pathname === "/diary-notes" && request.method === "POST") {
+        const body = await request.json() as DiaryInput;
+        if (!validText(body.title, 250) || !validText(body.body, 10000)) return json({ error: "Title and note body are required." }, 400, origin || undefined, env.ALLOWED_ORIGIN);
+        const id = crypto.randomUUID();
+        await env.DB.prepare("INSERT INTO diary_notes (id,company_id,worker_id,title,body,happened_at) VALUES (?,?,?,?,?,?)")
+          .bind(id, body.company_id || null, body.worker_id || null, body.title.trim(), body.body.trim(), body.happened_at || null).run();
+        return json({ id }, 201, origin || undefined, env.ALLOWED_ORIGIN);
+      }
+      return json({ error: "Not found" }, 404, origin || undefined, env.ALLOWED_ORIGIN);
     } catch {
-      return json({ error: "Request could not be completed." }, 500);
+      return json({ error: "Request could not be completed." }, 500, origin || undefined, env.ALLOWED_ORIGIN);
     }
   },
 };
