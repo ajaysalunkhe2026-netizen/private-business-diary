@@ -104,7 +104,7 @@ create table if not exists public.documents (
   uploaded_at timestamptz not null default now(),
   unique (id, owner_id),
   foreign key (company_id, owner_id) references public.companies(id, owner_id) on delete set null (company_id),
-  foreign key (worker_id, owner_id) references public.workers(id, owner_id) on delete set null (company_id),
+  foreign key (worker_id, owner_id) references public.workers(id, owner_id) on delete set null (worker_id),
   foreign key (correspondence_id, owner_id) references public.correspondence(id, owner_id) on delete set null (correspondence_id)
 );
 create index if not exists documents_owner_uploaded_idx on public.documents(owner_id, uploaded_at desc);
@@ -121,7 +121,7 @@ create table if not exists public.message_campaigns (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (id, owner_id),
-  foreign key (company_id, owner_id) references public.companies(id, owner_id) on delete set null
+  foreign key (company_id, owner_id) references public.companies(id, owner_id) on delete set null (company_id)
 );
 
 create table if not exists public.message_recipients (
@@ -137,7 +137,7 @@ create table if not exists public.message_recipients (
   sent_at timestamptz,
   created_at timestamptz not null default now(),
   foreign key (campaign_id, owner_id) references public.message_campaigns(id, owner_id) on delete cascade,
-  foreign key (worker_id, owner_id) references public.workers(id, owner_id) on delete set null
+  foreign key (worker_id, owner_id) references public.workers(id, owner_id) on delete set null (worker_id)
 );
 
 create or replace function public.set_updated_at()
