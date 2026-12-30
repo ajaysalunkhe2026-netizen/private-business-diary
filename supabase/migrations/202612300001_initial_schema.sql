@@ -64,8 +64,8 @@ create table if not exists public.correspondence (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (id, owner_id),
-  foreign key (company_id, owner_id) references public.companies(id, owner_id) on delete set null,
-  foreign key (worker_id, owner_id) references public.workers(id, owner_id) on delete set null
+  foreign key (company_id, owner_id) references public.companies(id, owner_id) on delete set null (company_id),
+  foreign key (worker_id, owner_id) references public.workers(id, owner_id) on delete set null (worker_id)
 );
 create index if not exists correspondence_owner_date_idx on public.correspondence(owner_id, communication_date desc);
 create index if not exists correspondence_owner_followup_idx on public.correspondence(owner_id, follow_up_at) where follow_up_at is not null;
@@ -84,8 +84,8 @@ create table if not exists public.diary_notes (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (id, owner_id),
-  foreign key (company_id, owner_id) references public.companies(id, owner_id) on delete set null,
-  foreign key (worker_id, owner_id) references public.workers(id, owner_id) on delete set null
+  foreign key (company_id, owner_id) references public.companies(id, owner_id) on delete set null (company_id),
+  foreign key (worker_id, owner_id) references public.workers(id, owner_id) on delete set null (worker_id)
 );
 create index if not exists diary_owner_happened_idx on public.diary_notes(owner_id, happened_at desc);
 create index if not exists diary_owner_reminder_idx on public.diary_notes(owner_id, reminder_at) where reminder_at is not null;
@@ -103,9 +103,9 @@ create table if not exists public.documents (
   category text not null default 'general' check (category in ('company','worker','correspondence','legal','personal','general')),
   uploaded_at timestamptz not null default now(),
   unique (id, owner_id),
-  foreign key (company_id, owner_id) references public.companies(id, owner_id) on delete set null,
-  foreign key (worker_id, owner_id) references public.workers(id, owner_id) on delete set null,
-  foreign key (correspondence_id, owner_id) references public.correspondence(id, owner_id) on delete set null
+  foreign key (company_id, owner_id) references public.companies(id, owner_id) on delete set null (company_id),
+  foreign key (worker_id, owner_id) references public.workers(id, owner_id) on delete set null (company_id),
+  foreign key (correspondence_id, owner_id) references public.correspondence(id, owner_id) on delete set null (correspondence_id)
 );
 create index if not exists documents_owner_uploaded_idx on public.documents(owner_id, uploaded_at desc);
 
