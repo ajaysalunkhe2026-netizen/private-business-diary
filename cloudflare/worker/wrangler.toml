@@ -1,0 +1,12 @@
+name = "private-business-diary-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-30"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "private-business-diary"
+database_id = "752e3460-b632-47d4-9abf-1ff98b54c0e4"
+
+[vars]
+# Access values are intentionally configured later, as requested.
+ALLOWED_ORIGIN = "https://private-business-diary.vercel.app"
