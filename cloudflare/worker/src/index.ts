@@ -19,8 +19,8 @@ function validText(value: unknown, max = 500): value is string { return typeof v
 async function authorize(request: Request, env: Env): Promise<boolean> {
   if (!env.ACCESS_TEAM_DOMAIN || !env.ACCESS_AUD) return false;
   const cookie = request.headers.get("cookie") || "";
-  const cookieToken = cookie.match(/(?:^|;\\s*)CF_Authorization=([^;]+)/)?.[1];
-  const bearer = request.headers.get("authorization")?.replace(/^Bearer\\s+/i, "");
+  const cookieToken = cookie.match(/(?:^|;\s*)CF_Authorization=([^;]+)/)?.[1];
+  const bearer = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
   const token = cookieToken ? decodeURIComponent(cookieToken) : bearer;
   if (!token) return false;
   try {
